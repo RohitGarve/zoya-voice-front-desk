@@ -14,7 +14,6 @@ Small restaurants and cafés lose bookings during peak hours when staff cannot a
 - **Automated Reminders:** Calculates a `-1 hour` reminder timestamp and pauses execution inside n8n's `Wait` node until it is time to dispatch the follow-up email.
 
 ## Architecture
-## Architecture
 ```mermaid
 flowchart LR
     A[Caller] -->|Voice Call| B[Vapi AI Agent - Zoya]
