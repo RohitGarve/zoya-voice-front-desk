@@ -57,5 +57,10 @@ To move from a local portfolio demo to a production deployment:
 - Migrate reservation storage from Google Sheets to **PostgreSQL / DynamoDB** to prevent race conditions under concurrent calls.
 - Add webhook signature verification, retry/dead-letter queues, and structured logging (CloudWatch).
 
+## Live Proof & Output
+![Zoya Workflow Overview](./Workflow.png)
+![Live Execution Run](./Execution.png)
+![Bookings Sheet Output](./booking-sheet.png)
+
 ## Demo
 - *(Add a 2-minute Loom / YouTube link showing a live call, the n8n green execution path, and the populated Sheet row with Calendar + Gmail links.)*
