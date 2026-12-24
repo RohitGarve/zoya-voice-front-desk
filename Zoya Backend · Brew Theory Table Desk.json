@@ -1,0 +1,815 @@
+{
+  "name": "Zoya Backend · Brew Theory Table Desk",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "brew-desk",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "name": "Zoya Desk",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1568,
+        0
+      ],
+      "webhookId": "59e11fcc-12da-4b58-ba7e-5c3575e44045",
+      "id": "35e5750c-23ae-4cd8-9ada-6d52ce91ea81"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "=https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Bookings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Look at Bookings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1344,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "id": "8bc68129-796b-45fd-a362-afe4e4140e53",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "KKzBkvVDiHlmecM0",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nconst OWNER = 'OWNER_EMAIL@example.com'; // <- put your own email here (owner alerts go here)\nconst TABLES = [\n  { id: 'T7', name: 'Table 7', spot: 'window corner', seats: 2, tags: ['date'] },\n  { id: 'T8', name: 'Table 8', spot: 'garden view', seats: 2, tags: ['anniversary', 'date'] },\n  { id: 'T3', name: 'Table 3', spot: 'coffee bar side', seats: 2, tags: ['other', 'friends'] },\n  { id: 'T12', name: 'Table 12', spot: 'laptop zone', seats: 2, tags: ['work'] },\n  { id: 'T4', name: 'Table 4', spot: 'centre', seats: 4, tags: ['family', 'friends', 'other'] },\n  { id: 'T6', name: 'Table 6', spot: 'bookshelf corner', seats: 4, tags: ['friends', 'family', 'work'] },\n  { id: 'T10', name: 'Table 10', spot: 'long table', seats: 6, tags: ['friends', 'family', 'birthday', 'work'] },\n  { id: 'DECK', name: 'The deck', spot: 'outdoor deck', seats: 25, tags: ['birthday', 'friends'] }\n];\nfunction readArgs(body) {\n  const b = body || {};\n  const msg = b.message || b;\n  let calls = msg.toolCallList || msg.toolCalls || [];\n  if (!calls.length && Array.isArray(msg.toolWithToolCallList)) calls = msg.toolWithToolCallList.map(function (t) { return t.toolCall || t; });\n  const tc = calls[0] || {};\n  let a = (tc.function && tc.function.arguments) || tc.arguments || b.args || b;\n  if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = {}; } }\n  return { a: a || {}, id: String(tc.id || '') };\n}\nfunction toMin(t) {\n  if (typeof t === 'number') return t < 1.01 ? Math.round(t * 1440) : null;\n  const s = String(t || '').toLowerCase().replace(/\\./g, ':').trim();\n  if (/noon/.test(s)) return 720;\n  const m = s.match(/(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?/);\n  if (!m) return null;\n  let h = parseInt(m[1], 10); const mm = parseInt(m[2] || '0', 10); const ap = m[3];\n  if (ap === 'pm' && h < 12) h += 12;\n  if (ap === 'am' && h === 12) h = 0;\n  if (!ap && h >= 1 && h <= 7) h += 12;\n  return h * 60 + mm;\n}\nfunction fmt(m) { let h = Math.floor(m / 60) % 24; const mm = m % 60; const ap = h >= 12 ? 'PM' : 'AM'; let hh = h % 12; if (hh === 0) hh = 12; return hh + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap; }\nfunction isoOf(v) {\n  if (typeof v === 'number') return DateTime.fromMillis(Date.UTC(1899, 11, 30) + v * 864e5, { zone: 'utc' }).toISODate();\n  const s = String(v || '').trim();\n  if (/^\\d{4}-\\d{2}-\\d{2}/.test(s)) return s.slice(0, 10);\n  const m = s.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/);\n  if (m) return m[3] + '-' + (m[2].length < 2 ? '0' : '') + m[2] + '-' + (m[1].length < 2 ? '0' : '') + m[1];\n  return s;\n}\nfunction occOf(o) {\n  const s = String(o || '').toLowerCase();\n  if (/anniv/.test(s)) return 'anniversary';\n  if (/date|girlfriend|boyfriend|romantic|partner|wife|husband/.test(s)) return 'date';\n  if (/birth|bday/.test(s)) return 'birthday';\n  if (/work|meeting|client|office|laptop|interview/.test(s)) return 'work';\n  if (/family|parents|kids|mom|dad/.test(s)) return 'family';\n  if (/friend|gang|catch/.test(s)) return 'friends';\n  return 'other';\n}\nconst LABEL = { date: 'Date', anniversary: 'Anniversary', birthday: 'Birthday', work: 'Work', family: 'Family', friends: 'Friends', other: 'Visit' };\nfunction dayOf(raw) {\n  const now = $now.setZone('Asia/Kolkata').startOf('day');\n  const s = String(raw || '').toLowerCase().trim();\n  if (/today|aaj/.test(s)) return now;\n  if (!s || /tomorrow|kal/.test(s)) return now.plus({ days: 1 });\n  const iso = DateTime.fromISO(s.slice(0, 10), { zone: 'Asia/Kolkata' });\n  if (iso.isValid) return iso.startOf('day');\n  const w = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].findIndex(function (x) { return s.indexOf(x) > -1; });\n  if (w > -1) { for (let i = 1; i <= 7; i++) { const d = now.plus({ days: i }); if (d.weekday === w + 1) return d; } }\n  return now.plus({ days: 1 });\n}\nfunction rowsOn(rows, iso) { return rows.filter(function (r) { return r && isoOf(r['Date']) === iso && !/cancel/i.test(String(r['Status'] || '')); }); }\nfunction isBusy(t, dayRows, start, end) {\n  return dayRows.some(function (r) {\n    if (String(r['Table ID'] || '') !== t.id) return false;\n    const s = toMin(r['From']); const e = toMin(r['Until']) || (s + 90);\n    return s != null && start < e && s < end;\n  });\n}\nfunction hoursOk(d, start) { const open = d.weekday === 1 ? 600 : 480; return { ok: start >= open && start <= 1320, open: open }; }\nfunction pick(guests, occ, dayRows, start, end) {\n  const fits = TABLES.filter(function (t) { return t.seats >= guests && (t.id !== 'DECK' || guests >= 5); })\n    .sort(function (x, y) { const tx = x.tags.indexOf(occ) > -1 ? 0 : 1; const ty = y.tags.indexOf(occ) > -1 ? 0 : 1; return tx - ty || x.seats - y.seats; });\n  for (let i = 0; i < fits.length; i++) if (!isBusy(fits[i], dayRows, start, end)) return fits[i];\n  return null;\n}\nfunction touchOf(occ) {\n  return {\n    date: 'Window corner, a candle on the table, dessert menu ready',\n    anniversary: 'Candle on the table and a Happy Anniversary card',\n    birthday: 'Birthday setup on request (balloons, banner, cake table, Rs 1,500). Own cake welcome.',\n    work: 'Charging point and Wi-Fi card at the table',\n    family: 'Family table, high chair on request',\n    friends: 'Table ready on arrival',\n    other: 'Table ready on arrival'\n  }[occ];\n}\n\nfunction cleanEmail(e) {\n  let s = ' ' + String(e || '').toLowerCase() + ' ';\n  s = s.replace(/\\s(at the rate of|at the rate|at sign|at)\\s/g, '@').replace(/\\s(dot|period|point)\\s/g, '.').replace(/\\s(underscore)\\s/g, '_').replace(/\\s(dash|hyphen)\\s/g, '-');\n  s = s.replace(/\\s+/g, '').replace(/\\.+$/, '').replace(/^mailto:/, '');\n  s = s.replace(/@gmail$/, '@gmail.com').replace(/@(gmail|yahoo|hotmail|outlook)\\.?co$/, '@$1.com');\n  return s;\n}\nconst r = readArgs($('Zoya Desk').first().json.body);\nconst a = r.a;\nconst b0 = $('Zoya Desk').first().json.body || {};\nconst m0 = b0.message || b0;\nconst tc0 = (m0.toolCallList || m0.toolCalls || [])[0] || {};\nconst tool = String((tc0.function && tc0.function.name) || b0.tool || (a.name || a.email ? 'book_table' : 'check_availability'));\nconst rows = $input.all().map(function (i) { return i.json; }).filter(function (j) { return j && j['Booking ID']; });\nfunction doCheck() {const d = dayOf(a.date); const iso = d.toISODate();\nconst guests = Math.max(1, parseInt(a.guests || a.people || 2, 10) || 2);\nconst occ = occOf(a.occasion);\nconst start = toMin(a.time);\nlet result = ''; let ok = false; let table = null;\nif (start == null) {\n  result = 'No time given yet. Ask what time they would like.';\n} else {\n  let end = toMin(a.until); if (!end || end <= start) end = start + 90;\n  const h = hoursOk(d, start); const dayRows = rowsOn(rows, iso);\n  if (!h.ok) {\n    result = 'Closed at that time. On ' + d.toFormat('cccc') + ' we are open from ' + fmt(h.open) + ' to 11 PM, last table at 10 PM. Offer the nearest time inside those hours.';\n  } else {\n    table = pick(guests, occ, dayRows, start, end);\n    if (table) {\n      ok = true;\n      result = 'Free. ' + table.name + ', the ' + table.spot + ', is open on ' + d.toFormat('cccc, d LLLL') + ' at ' + fmt(start) + ' for ' + guests + '. Tell them, then get their name and email to lock it.';\n    } else {\n      const alts = [];\n      [30, -30, 60, -60, 90].forEach(function (dl) {\n        if (alts.length >= 2) return;\n        const s2 = start + dl; if (!hoursOk(d, s2).ok) return;\n        const t2 = pick(guests, occ, dayRows, s2, end + dl);\n        if (t2) alts.push(fmt(s2) + ' at ' + t2.name + ', the ' + t2.spot);\n      });\n      result = fmt(start) + ' is fully booked for ' + guests + '. ' + (alts.length ? 'Closest free options: ' + alts.join(', or ') + '. Offer these.' : 'Nothing close is free that day. Offer another day.');\n    }\n  }\n}\nreturn [{ json: { _: { mode: 'check', ok: false, toolCallId: r.id, say: result, free: ok, table: table ? table.id : '', date: iso } } }];\n}\nfunction doBook() {const name = String(a.name || 'Guest').replace(/\\s*[–—]\\s*/g, ' ').trim().split(' ').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ') || 'Guest';\nconst em = cleanEmail(a.email);\nconst email = /^[^\\s@]+@[^\\s@]+\\.[a-z]{2,}$/.test(em) ? em : OWNER;\nconst d = dayOf(a.date); const iso = d.toISODate();\nconst guests = Math.max(1, parseInt(a.guests || a.people || 2, 10) || 2);\nconst occ = occOf(a.occasion);\nconst start = toMin(a.time) == null ? 780 : toMin(a.time);\nlet end = toMin(a.until); if (!end || end <= start) end = start + 90;\nconst h = hoursOk(d, start);\nconst dayRows = rowsOn(rows, iso);\nconst table = h.ok ? pick(guests, occ, dayRows, start, end) : null;\nconst now = $now.setZone('Asia/Kolkata');\nif (!table) {\n  return [{ json: { _: { mode: 'book', ok: false, toolCallId: r.id, say: h.ok ? ('Sorry, ' + fmt(start) + ' just filled up for ' + guests + '. Offer a time 30 minutes earlier or later and book again.') : ('We are closed at that time. On ' + d.toFormat('cccc') + ' we open at ' + fmt(h.open) + ' and the last table is at 10 PM.') } } }];\n}\nconst ids = rows.map(function (x) { return parseInt(String(x['Booking ID'] || '').replace(/\\D/g, ''), 10); }).filter(function (n) { return n > 0; });\nconst id = 'BT-' + (Math.max.apply(null, [2045].concat(ids)) + 1);\nconst remAt = d.plus({ minutes: start - 60 });\nconst dayShort = d.toFormat('ccc, d LLL');\nconst extra = { date: ', candle on, dessert menu ready', anniversary: ', candle and card ready', birthday: ', confirm the birthday setup', work: ', keep the charging point free', family: ', high chair if needed' }[occ] || '';\nconst alert = LABEL[occ].toUpperCase() + ' · ' + name + ' · ' + d.toFormat('ccc d LLL') + ', ' + fmt(start) + ' for ' + guests + ' · Keep ' + table.name + ' (' + table.spot + ')' + extra;\nconst gd = function (m) { return d.plus({ minutes: m }).toFormat(\"yyyyMMdd'T'HHmmss\"); };\nconst gcal = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('Brew Theory, table for ' + guests) + '&dates=' + gd(start) + '/' + gd(end) + '&ctz=Asia/Kolkata&details=' + encodeURIComponent('Booking ' + id + ' · ' + table.name + ', ' + table.spot) + '&location=' + encodeURIComponent('Brew Theory, Baner, Pune');\nconst say = 'Booked. ' + table.name + ', the ' + table.spot + ', on ' + d.toFormat('cccc') + ' at ' + fmt(start) + ' for ' + guests + '. Booking number ' + id.replace('BT-', '') + '. Confirmation email sent' + (email === OWNER ? ' to the cafe inbox.' : '.') + ' Reminder set for ' + fmt(start - 60) + ' that day.';\nreturn [{ json: {\n  'Booking ID': id, 'Booked At': now.toFormat('yyyy-MM-dd HH:mm'), 'Guest': name,\n  'Email': email.replace(/^(.{2}).*(@.*)$/, '$1***$2'), 'Date': iso, 'Day': dayShort,\n  'From': fmt(start), 'Until': fmt(end), 'Guests': guests, 'Occasion': LABEL[occ],\n  'Table ID': table.id, 'Table': table.name + ' · ' + table.spot, 'Special Touch': touchOf(occ),\n  'Owner Alert': alert, 'Reminder': d.toFormat('ccc d LLL') + ', ' + fmt(start - 60),\n  'Status': 'Booked', 'Source': a.source ? String(a.source) : 'Phone call (Zoya)',\n  _: { mode: 'book', ok: true, toolCallId: r.id, say: say, email: email, owner: OWNER, name: name, id: id, occ: occ, occLabel: LABEL[occ],\n    dayLong: d.toFormat('cccc, d LLLL yyyy'), from: fmt(start), until: fmt(end), guests: guests, table: table.name, spot: table.spot,\n    touch: touchOf(occ), alert: alert, gcal: gcal, reminderText: fmt(start - 60) + ' on ' + d.toFormat('cccc'),\n    reminderIso: remAt.toISO(), reminderFuture: remAt > now.plus({ minutes: 3 }), note: String(a.note || a.notes || '') }\n} }];\n}\nreturn (/book/.test(tool) || (a.email && a.name)) ? doBook() : doCheck();\n"
+      },
+      "name": "Find or Book a Table",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1120,
+        0
+      ],
+      "id": "fb7a556c-d17c-4bd6-a515-93641f86d4c2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst _ = Object.assign({}, j._ || {});\nconst b = $('Zoya Desk').first().json.body || {};\nconst m = b.message || b;\nconst tc = (m.toolCallList || m.toolCalls || [])[0] || {};\nlet a = (tc.function && tc.function.arguments) || tc.arguments || b.args || b;\nif (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = {}; } }\na = a || {};\nconst s = String(a.occasion || '').toLowerCase();\nconst occ = _.occ || (/anniv/.test(s) ? 'anniversary' : /date|girlfriend|boyfriend|romantic|partner|wife|husband/.test(s) ? 'date' : /birth|bday/.test(s) ? 'birthday' : /work|meeting|client|office|laptop|interview/.test(s) ? 'work' : /family|parents|kids|mom|dad/.test(s) ? 'family' : /friend|gang|catch/.test(s) ? 'friends' : 'other');\nconst PITCH = {\n  date: ' This is the most private table in the cafe, tucked away from the counter. For a date we add two small candles and a minimal table setup, and keep the music soft around them. Recommend it warmly, as a personal favour.',\n  anniversary: ' Garden view, the calmest spot in the cafe. For an anniversary we add candles and a Happy Anniversary card. Recommend it warmly.',\n  birthday: ' Mention the birthday setup: balloons, banner and cake table for Rs 1,500, and their own cake is welcome free.',\n  work: ' Quiet side, charging point at the table, good Wi-Fi. Pitch it as the calm corner for a meeting.',\n  family: ' Comfortable family table, high chair on request.',\n  friends: ' Good table for a group to hang out.',\n  other: ''\n};\nconst TOUCH = {\n  date: 'Window corner, two small candles and a minimal table setup, music kept soft around you, dessert menu ready',\n  anniversary: 'Garden view, candles and a Happy Anniversary card on the table'\n};\nconst out = Object.assign({}, j);\nif (_.mode === 'check' && _.free) {\n  _.say = String(_.say || '').replace(' Tell them, then get their name and email to lock it.', '.' + (PITCH[occ] || '') + ' Then get their name and email to lock it.').replace('..', '.');\n}\nif (_.mode === 'book' && _.ok) {\n  if (TOUCH[occ]) { _.touch = TOUCH[occ]; out['Special Touch'] = TOUCH[occ]; }\n  const nick = String(a.nickname || '').trim().replace(/^./, function (c) { return c.toUpperCase(); });\n  _.nickname = nick && nick.toLowerCase() !== String(_.name || '').toLowerCase() ? nick : '';\n  let al = String(_.alert || '');\n  if (occ === 'date') al = al.replace(', candle on, dessert menu ready', ', two candles + minimal setup, music soft, dessert menu ready');\n  if (_.nickname) al += ' · goes by ' + _.nickname;\n  _.alert = al; out['Owner Alert'] = al;\n}\nout._ = _;\nreturn [{ json: out }];\n"
+      },
+      "name": "Add Human Touch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -896,
+        0
+      ],
+      "id": "2e329315-2cbc-4188-ab36-948c07e34f25"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ results: [ { toolCallId: $json._.toolCallId, result: $json._.say } ] }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "name": "Tell Zoya",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -672,
+        0
+      ],
+      "id": "054fed23-eedb-48c2-855b-60efe0dfd159"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json._.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "41e6c6fa-687e-45e0-9344-9d73818cc408"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "New Booking?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -448,
+        0
+      ],
+      "id": "125eec45-aff3-43c8-879e-762e0380ade9"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Bookings",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Booking ID": "={{ $json['Booking ID'] }}",
+            "Booked At": "={{ $json['Booked At'] }}",
+            "Guest": "={{ $json.Guest }}",
+            "Email": "={{ $json.Email }}",
+            "Date": "={{ $json.Date }}",
+            "Day": "={{ $json.Day }}",
+            "From": "={{ $json.From }}",
+            "Until": "={{ $json.Until }}",
+            "Guests": "={{ $json.Guests }}",
+            "Occasion": "={{ $json.Occasion }}",
+            "Table ID": "={{ $json['Table ID'] }}",
+            "Table": "={{ $json.Table }} ",
+            "Special Touch": "={{ $json['Special Touch'] }}",
+            "Owner Alert": "={{ $json['Owner Alert'] }}",
+            "Reminder": "={{ $json.Reminder }}",
+            "Status": "={{ $json.Status }}",
+            "Source": "={{ $json.Source }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Booking ID",
+              "displayName": "Booking ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Booked At",
+              "displayName": "Booked At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Guest",
+              "displayName": "Guest",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Day",
+              "displayName": "Day",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "From",
+              "displayName": "From",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Until",
+              "displayName": "Until",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Guests",
+              "displayName": "Guests",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Occasion",
+              "displayName": "Occasion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Table ID",
+              "displayName": "Table ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Table",
+              "displayName": "Table",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Special Touch",
+              "displayName": "Special Touch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Owner Alert",
+              "displayName": "Owner Alert",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Reminder",
+              "displayName": "Reminder",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email Link",
+              "displayName": "Email Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Calendar Link",
+              "displayName": "Calendar Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Add to Bookings Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -224,
+        0
+      ],
+      "id": "5ea866cb-9b83-4f77-9e1e-9ca576d46440",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "KKzBkvVDiHlmecM0",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "primary"
+        },
+        "start": "={{ DateTime.fromFormat($('Find or Book a Table').first().json._.gcal.split('dates=')[1].split('/')[0], \"yyyyMMdd'T'HHmmss\", { zone: 'Asia/Kolkata' }).toISO() }}",
+        "end": "={{ DateTime.fromFormat($('Find or Book a Table').first().json._.gcal.split('dates=')[1].split('/')[1].split('&')[0], \"yyyyMMdd'T'HHmmss\", { zone: 'Asia/Kolkata' }).toISO() }}",
+        "useDefaultReminders": false,
+        "additionalFields": {
+          "attendees": [
+            "={{ $('Find or Book a Table').first().json._.email }}"
+          ],
+          "description": "={{ 'Booking ' + $('Add Human Touch').first().json._.id + '\\n' + $('Add Human Touch').first().json._.table + ', ' + $('Add Human Touch').first().json._.spot + '\\nWe will have ready: ' + $('Add Human Touch').first().json._.touch + '\\n\\nBooked by Zoya, the Brew Theory AI front desk.' }}",
+          "guestsCanModify": false,
+          "location": "Brew Theory, Baner, Pune",
+          "sendUpdates": "all",
+          "summary": "={{ 'Brew Theory · ' + $('Find or Book a Table').first().json._.table + ' for ' + $('Find or Book a Table').first().json._.guests + ' · ' + $('Find or Book a Table').first().json._.name + ' (' + $('Find or Book a Table').first().json._.occLabel + ')' }}"
+        },
+        "remindersUi": {
+          "remindersValues": [
+            {
+              "method": "popup",
+              "minutes": 60
+            },
+            {
+              "method": "email",
+              "minutes": 60
+            }
+          ]
+        }
+      },
+      "name": "Put on Google Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e3186713-e324-41b6-97c2-9beb111488eb",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "zvmqPEmYAIVc9uf9",
+          "name": "Google Calendar account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Add Human Touch').first().json._;\nlet cal = {};\ntry { cal = $('Put on Google Calendar').first().json || {}; } catch (x) { cal = {}; }\nconst calLink = cal.htmlLink || '';\nconst esc = function (s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };\nconst F = 'font-family:Arial,Helvetica,sans-serif;';\nconst chip = { date: '#F7D9DF;color:#8A2238', anniversary: '#F7D9DF;color:#8A2238', birthday: '#FCE9C7;color:#7A4B00', work: '#DCEAF7;color:#1D4E7A', family: '#E3F1E7;color:#1E5A35', friends: '#E3F1E7;color:#1E5A35', other: '#EEF2EC;color:#2B3A31' }[p.occ];\nconst cell = function (k, v) { return '<td width=\"50%\" valign=\"top\" style=\"padding:14px 16px;' + F + '\"><div style=\"font-size:12px;letter-spacing:1.4px;font-weight:bold;color:#8C6A4F;text-transform:uppercase\">' + k + '</div><div style=\"font-size:20px;font-weight:bold;color:#2A1A10;margin-top:4px\">' + esc(v) + '</div></td>'; };\nconst html = '<div style=\"margin:0;padding:28px 12px;background:#F4EEE6;' + F + '\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td align=\"center\">'\n + '<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#ffffff;border-radius:22px;overflow:hidden;border:1px solid #E6DACB\">'\n + '<tr><td style=\"background:#2A1A10;padding:30px 30px 26px;' + F + '\"><div style=\"font-size:13px;letter-spacing:2.4px;font-weight:bold;color:#E9B872\">BREW THEORY · BANER, PUNE</div>'\n + '<div style=\"font-size:30px;line-height:1.2;font-weight:bold;color:#ffffff;margin-top:12px\">Your table is booked, ' + esc(p.name) + '</div>'\n + '<div style=\"margin-top:14px\"><span style=\"display:inline-block;background:' + chip + ';font-size:13px;font-weight:bold;letter-spacing:1px;padding:6px 12px;border-radius:30px\">' + esc(p.occLabel.toUpperCase()) + '</span></div></td></tr>'\n + '<tr><td style=\"padding:22px 22px 6px\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#FBF7F1;border:1px dashed #D9C6AE;border-radius:16px\">'\n + '<tr>' + cell('Day', p.dayLong) + cell('Time', p.from + ' to ' + p.until) + '</tr>'\n + '<tr>' + cell('Guests', p.guests + (p.guests === 1 ? ' person' : ' people')) + cell('Your table', p.table + ', ' + p.spot) + '</tr>'\n + '</table></td></tr>'\n + '<tr><td style=\"padding:16px 30px 4px;' + F + '\"><div style=\"font-size:13px;letter-spacing:1.4px;font-weight:bold;color:#8C6A4F;text-transform:uppercase\">We will have ready</div><div style=\"font-size:17px;line-height:1.55;color:#2A1A10;margin-top:6px\">' + esc(p.touch) + '.</div></td></tr>'\n + (p.note ? '<tr><td style=\"padding:12px 30px 0;' + F + '\"><div style=\"font-size:15px;line-height:1.5;color:#5B4636\">Your note: ' + esc(p.note) + '</div></td></tr>' : '')\n + '<tr><td align=\"center\" style=\"padding:22px 30px 8px\"><a href=\"' + (calLink || p.gcal) + '\" style=\"display:inline-block;background:#2A1A10;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 26px;border-radius:12px;' + F + '\">' + (calLink ? 'Open in Google Calendar' : 'Add to Google Calendar') + '</a></td></tr>'\n + (calLink ? '<tr><td align=\"center\" style=\"padding:0 30px 4px;' + F + '\"><div style=\"font-size:14px;color:#5B4636\">A Google Calendar invite is in your inbox too, so it is already on your calendar.</div></td></tr>' : '')\n + (p.nickname ? '<tr><td style=\"padding:14px 30px 0;' + F + '\"><div style=\"font-size:16px;line-height:1.55;color:#8A2238;font-style:italic\">P.S. ' + esc(p.name) + ' on the booking, ' + esc(p.nickname) + ' at heart. Your secret is safe with us.</div></td></tr>' : '')\n + '<tr><td style=\"padding:14px 30px 6px;' + F + '\"><div style=\"font-size:15px;line-height:1.6;color:#5B4636\">A reminder will reach you at <b>' + esc(p.reminderText) + '</b>. Need to change anything? Just reply to this email.</div></td></tr>'\n + '<tr><td style=\"padding:18px 30px 24px;font-size:13px;line-height:1.6;color:#8C7A6B;border-top:1px solid #EFE6DA;' + F + '\">Booking ID ' + esc(p.id) + ' · Brew Theory, Baner, Pune · Open 8 AM to 11 PM (Mondays from 10 AM)<br>Booked by Zoya, our AI front desk, built live in a Haus of Intelligence workshop.</td></tr>'\n + '</table></td></tr></table></div>';\nconst subject = p.name + ', your table at Brew Theory is booked for ' + p.dayLong.split(',')[0] + ', ' + p.from;\nreturn [{ json: Object.assign({}, p, { html: html, subject: subject, calLink: calLink }) }];\n"
+      },
+      "name": "Build Confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "1314f1b8-7ab4-4086-a5ba-6ceb852b7de6"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "bccList": "={{ $json.owner }}",
+          "senderName": "Brew Theory · Zoya"
+        }
+      },
+      "name": "Send Confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "webhookId": "d0bf9029-d6cd-42c1-98b1-640623a3e8d9",
+      "id": "ff73a3d4-bd0e-415b-b3bb-5e0ebaea0a9b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "N1Hdfn1tOnjlnjlO",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?gid=0#gid=0",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Bookings"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Booking ID"
+          ],
+          "value": {
+            "Booking ID": "={{ $('Build Confirmation').first().json.id }}",
+            "Status": "Confirmed · email sent · on calendar",
+            "Calendar Link": "={{ $('Build Confirmation').first().json.calLink || '' }}",
+            "Email Link": "={{ 'https://mail.google.com/mail/u/0/#sent/' + ($('Send Confirmation').first().json.id || '') }}"
+          },
+          "schema": [
+            {
+              "id": "Booking ID",
+              "displayName": "Booking ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email Link",
+              "displayName": "Email Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Calendar Link",
+              "displayName": "Calendar Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Mark Confirmed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        0
+      ],
+      "id": "a70330db-a590-4a0a-a185-5716fa45c1d6",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "KKzBkvVDiHlmecM0",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Build Confirmation').first().json.reminderFuture }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Reminder Later?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "b639f9f2-2414-4685-864f-f144edaabf32"
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $('Build Confirmation').first().json.reminderIso }}"
+      },
+      "name": "Wait Until Reminder",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "webhookId": "9a89deb9-74c1-4dca-a05f-94ee8b0d2f38",
+      "id": "b91cf1bb-0c08-4ebc-a9d1-b247d2214ebb"
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $('Build Confirmation').first().json;\nconst F = 'font-family:Arial,Helvetica,sans-serif;';\nconst html = '<div style=\"padding:24px 12px;background:#F4EEE6;' + F + '\"><div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:18px;border:1px solid #E6DACB;padding:26px 28px\">'\n + '<div style=\"font-size:13px;letter-spacing:2px;font-weight:bold;color:#8C6A4F\">BREW THEORY · REMINDER</div>'\n + '<div style=\"font-size:24px;font-weight:bold;color:#2A1A10;margin-top:10px\">See you at ' + p.from + ', ' + p.name + '</div>'\n + '<div style=\"font-size:16px;line-height:1.6;color:#2A1A10;margin-top:10px\">' + p.table + ', the ' + p.spot + ', is ready for ' + p.guests + '. ' + p.touch + '.</div>'\n + '<div style=\"font-size:14px;color:#8C7A6B;margin-top:16px\">Booking ' + p.id + ' · Brew Theory, Baner, Pune</div></div></div>';\nreturn [{ json: Object.assign({}, p, { rhtml: html, rsubject: 'Reminder: your table at Brew Theory at ' + p.from + ' today' }) }];\n"
+      },
+      "name": "Build Reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "46e0ab9c-65ac-477e-81c0-30eedd8b8a39"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.rsubject }}",
+        "message": "={{ $json.rhtml }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Brew Theory · Zoya"
+        }
+      },
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "webhookId": "343fdfe6-9076-43e5-869d-6806c1745b54",
+      "id": "4520751a-7fb3-46e7-a4eb-8e60adf6547c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "N1Hdfn1tOnjlnjlO",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Zoya Desk": {
+      "main": [
+        [
+          {
+            "node": "Look at Bookings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look at Bookings": {
+      "main": [
+        [
+          {
+            "node": "Find or Book a Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find or Book a Table": {
+      "main": [
+        [
+          {
+            "node": "Add Human Touch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Human Touch": {
+      "main": [
+        [
+          {
+            "node": "Tell Zoya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell Zoya": {
+      "main": [
+        [
+          {
+            "node": "New Booking?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Booking?": {
+      "main": [
+        [
+          {
+            "node": "Add to Bookings Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Bookings Sheet": {
+      "main": [
+        [
+          {
+            "node": "Put on Google Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put on Google Calendar": {
+      "main": [
+        [
+          {
+            "node": "Build Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Mark Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Confirmed": {
+      "main": [
+        [
+          {
+            "node": "Reminder Later?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder Later?": {
+      "main": [
+        [
+          {
+            "node": "Wait Until Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Until Reminder": {
+      "main": [
+        [
+          {
+            "node": "Build Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Reminder": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "8a8d363b-9e89-4b2d-ad54-ed3933496e64",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "YOUR_INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "iM2pESu7o2QGnDu7",
+  "tags": []
+}
