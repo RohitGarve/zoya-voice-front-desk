@@ -14,7 +14,29 @@ Small restaurants and cafés lose bookings during peak hours when staff cannot a
 - **Automated Reminders:** Calculates a `-1 hour` reminder timestamp and pauses execution inside n8n's `Wait` node until it is time to dispatch the follow-up email.
 
 ## Architecture
-*(Include the Mermaid diagram from above here)*
+## Architecture
+```mermaid
+flowchart LR
+    A[Caller] -->|Voice Call| B[Vapi AI Agent - Zoya]
+    B -->|POST JSON| C[Cloudflare Quick Tunnel]
+    C -->|Port 5678| D[Docker n8n Backend]
+
+    subgraph Core["n8n Orchestration"]
+        D --> E[Look at Bookings]
+        E --> F[Find or Book a Table]
+        F --> G[Add Human Touch and Tell Zoya]
+        G --> H{New Booking?}
+    end
+
+    H -->|No - Check Only| Z[Return Availability]
+    H -->|Yes - Book| I[Add to Bookings Sheet]
+    I --> J[Put on Google Calendar]
+    J --> K[Build and Send Confirmation]
+    K --> L[Mark Confirmed]
+    L --> M{Reminder Later?}
+    M -->|Future Slot| N[Wait Until Reminder]
+    N --> O[Build and Send Reminder]
+```
 
 ## Tech Stack
 - **Voice AI:** Vapi (Tool-calling webhook integration)
